@@ -3,11 +3,13 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Xcode version
-        run: xcodebuild -version
+        run: |
+          xcodebuild -version
+          ls /Applications | grep -i xcode
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
