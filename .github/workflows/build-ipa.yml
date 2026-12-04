@@ -7,7 +7,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Xcode version
+        shell: bash
         run: |
+          set -o pipefail
           xcodebuild -version
           ls /Applications | grep -i xcode
       - name: Install XcodeGen
@@ -17,14 +19,18 @@ jobs:
         run: xcodegen generate
       - name: Build (unsigned)
         working-directory: ClaudeVision/ios
+        shell: bash
         run: |
+          set -o pipefail
           xcodebuild -project ClaudeVision.xcodeproj -scheme ClaudeVision \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             | tail -60
       - name: Package IPA
         working-directory: ClaudeVision/ios
+        shell: bash
         run: |
+          set -o pipefail
           mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ClaudeVision.app Payload/
           zip -qr VisionClaude.ipa Payload
       - uses: actions/upload-artifact@v4
