@@ -103,7 +103,7 @@ class SessionViewModel: ObservableObject {
                 if let audioUrl, let url = URL(string: audioUrl) {
                     // Play TTS audio from channel server
                     self.state = .speaking
-                    self.speechManager.playRemoteAudio(url: url) { [weak self] in
+                    self.speechManager.playRemoteAudio(url: url, fallbackText: text) { [weak self] in
                         Task { @MainActor in
                             guard let self, self.isConnected, self.state == .speaking else { return }
                             self.startListening()

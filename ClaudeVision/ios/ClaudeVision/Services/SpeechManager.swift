@@ -140,6 +140,7 @@ class SpeechManager: NSObject, ObservableObject {
 
     // Fallback TTS — Apple (if no ElevenLabs key)
     private let appleSynthesizer = AVSpeechSynthesizer()
+    private var fallbackCompletion: (() -> Void)?
 
     // Pause detection
     private var silenceTimer: Timer?
@@ -296,15 +297,14 @@ class SpeechManager: NSObject, ObservableObject {
     }
 
     /// Play TTS audio from a remote URL (used in channel mode where server generates TTS)
-    func playRemoteAudio(url: URL, completion: @escaping () -> Void) {
+    func playRemoteAudio(url: URL, fallbackText: String, completion: @escaping () -> Void) {
         isSpeaking = true
         Task {
             do {
                 let (data, response) = try await URLSession.shared.data(from: url)
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                     print("[Speech] Remote audio fetch failed")
-                    await MainActor.run { self.isSpeaking = false }
-                    completion()
+                    await MainActor.run { self.speakFallback(fallbackText, completion: completion) }
                     return
                 }
                 print("[Speech] Playing remote audio: \(data.count) bytes from \(url.lastPathComponent)")
@@ -317,10 +317,15 @@ class SpeechManager: NSObject, ObservableObject {
                 }
             } catch {
                 print("[Speech] Remote audio error: \(error)")
-                await MainActor.run { self.isSpeaking = false }
-                completion()
+                await MainActor.run { self.speakFallback(fallbackText, completion: completion) }
             }
         }
+    }
+
+    /// Remote audio failed: read the text with the local voice instead of staying silent.
+    private func speakFallback(_ text: String, completion: @escaping () -> Void) {
+        fallbackCompletion = completion
+        speak(text)
     }
 
     private func speakWithElevenLabs(_ client: ElevenLabsTTSClient, text: String) {
@@ -374,6 +379,8 @@ extension SpeechManager: AVSpeechSynthesizerDelegate {
         Task { @MainActor in
             self.isSpeaking = false
             self.onSpeechFinished?()
+            self.fallbackCompletion?()
+            self.fallbackCompletion = nil
         }
     }
 
