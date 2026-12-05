@@ -21,7 +21,7 @@ import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js'
-import { readFileSync, writeFileSync, mkdirSync, statSync, copyFileSync, existsSync, unlinkSync } from 'fs'
+import { readFileSync, writeFileSync, mkdirSync, statSync, copyFileSync, existsSync, unlinkSync, appendFileSync } from 'fs'
 import { homedir, networkInterfaces } from 'os'
 import { join, extname, basename } from 'path'
 import type { ServerWebSocket } from 'bun'
@@ -106,6 +106,7 @@ function broadcast(m: WireOut) {
 
 function log(msg: string) {
   process.stderr.write(`[visionclaude] ${msg}\n`)
+  try { appendFileSync(join(STATE_DIR, 'server.log'), `${new Date().toISOString()} ${msg}\n`) } catch {}
 }
 
 // ── Edge TTS (free neural voices; used when no ElevenLabs key is set) ───────
@@ -261,6 +262,7 @@ mcp.setRequestHandler(CallToolRequestSchema, async req => {
 
         const audioUrl = await audioPromise
         broadcast({ type: 'reply', id, text, audio_url: audioUrl })
+        log(`reply ${id} audio=${audioUrl ?? 'none'} clients=${clients.size}`)
         logActivity({ ts: new Date().toISOString(), direction: 'out', source: 'claude', text: text.slice(0, 100) })
         log(`→ reply: ${text.slice(0, 80)}${text.length > 80 ? '...' : ''}`)
 
@@ -368,6 +370,7 @@ Bun.serve({
 
     // ── Serve files (TTS audio, attachments) ────────────────────────────
     if (url.pathname.startsWith('/files/')) {
+      log(`GET ${url.pathname} from ${req.headers.get('user-agent') ?? '?'}`)
       const f = url.pathname.slice(7)
       if (f.includes('..') || f.includes('/')) return new Response('bad', { status: 400 })
       try {
