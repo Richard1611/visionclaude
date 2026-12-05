@@ -21,7 +21,7 @@ import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js'
-import { readFileSync, writeFileSync, mkdirSync, statSync, copyFileSync, existsSync } from 'fs'
+import { readFileSync, writeFileSync, mkdirSync, statSync, copyFileSync, existsSync, unlinkSync } from 'fs'
 import { homedir, networkInterfaces } from 'os'
 import { join, extname, basename } from 'path'
 import type { ServerWebSocket } from 'bun'
@@ -108,9 +108,47 @@ function log(msg: string) {
   process.stderr.write(`[visionclaude] ${msg}\n`)
 }
 
+// ── Edge TTS (free neural voices; used when no ElevenLabs key is set) ───────
+// Needs the `edge-tts` CLI (pip install edge-tts). Set EDGE_TTS_BIN=off to disable.
+const EDGE_TTS_BIN = process.env.EDGE_TTS_BIN ?? join(process.env.HOME ?? '', 'edge-venv/bin/edge-tts')
+const EDGE_TTS_VOICE = process.env.EDGE_TTS_VOICE ?? 'es-DO-EmilioNeural'
+const EDGE_TTS_RATE = process.env.EDGE_TTS_RATE ?? '+0%'
+const EDGE_TTS_ENABLED = EDGE_TTS_BIN !== 'off' && existsSync(EDGE_TTS_BIN)
+
+async function generateEdgeTTS(text: string): Promise<string | undefined> {
+  const clean = text
+    .replace(/[*_`#>~]/g, '')
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 2000)
+  if (!clean) return undefined
+  try {
+    mkdirSync(OUTBOX_DIR, { recursive: true })
+    const stamp = Date.now()
+    const txt = join(OUTBOX_DIR, `tts-${stamp}.txt`)
+    const name = `tts-${stamp}.mp3`
+    writeFileSync(txt, clean)
+    const proc = Bun.spawn(
+      [EDGE_TTS_BIN, '--file', txt, '--voice', EDGE_TTS_VOICE, `--rate=${EDGE_TTS_RATE}`, '--write-media', join(OUTBOX_DIR, name)],
+      { stdout: 'ignore', stderr: 'pipe' }
+    )
+    const code = await proc.exited
+    try { unlinkSync(txt) } catch {}
+    if (code !== 0) {
+      log(`Edge TTS error (exit ${code}): ${(await new Response(proc.stderr).text()).slice(0, 200)}`)
+      return undefined
+    }
+    return `/files/${name}`
+  } catch (e) {
+    log(`Edge TTS error: ${e}`)
+    return undefined
+  }
+}
+
 // ── ElevenLabs TTS ──────────────────────────────────────────────────────────
 async function generateTTS(text: string): Promise<string | undefined> {
-  if (!ELEVENLABS_KEY) return undefined
+  if (!ELEVENLABS_KEY) return EDGE_TTS_ENABLED ? generateEdgeTTS(text) : undefined
   try {
     const resp = await fetch(
       `https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE}`,
@@ -301,7 +339,7 @@ Bun.serve({
         status: 'ok',
         mode: 'channel',
         clients: clients.size,
-        tts: !!ELEVENLABS_KEY,
+        tts: !!ELEVENLABS_KEY || EDGE_TTS_ENABLED,
         auth: 'required',
       })
     }
