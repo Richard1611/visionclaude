@@ -82,7 +82,7 @@ function unauthorized(): Response {
 
 // ── Types ───────────────────────────────────────────────────────────────────
 type WireOut =
-  | { type: 'reply'; id: string; text: string; audio_url?: string }
+  | { type: 'reply'; id: string; text: string; audio_url?: string; audio_b64?: string }
   | { type: 'status'; status: string }
   | { type: 'thinking'; text: string }
 
@@ -261,8 +261,16 @@ mcp.setRequestHandler(CallToolRequestSchema, async req => {
         }
 
         const audioUrl = await audioPromise
-        broadcast({ type: 'reply', id, text, audio_url: audioUrl })
-        log(`reply ${id} audio=${audioUrl ?? 'none'} clients=${clients.size}`)
+        // Also send the audio inline (WebSocket is known to work; separate HTTP fetches from the phone were failing)
+        let audioB64: string | undefined
+        if (audioUrl) {
+          try {
+            const buf = readFileSync(join(OUTBOX_DIR, audioUrl.slice('/files/'.length)))
+            if (buf.length <= 700_000) audioB64 = buf.toString('base64')
+          } catch {}
+        }
+        broadcast({ type: 'reply', id, text, audio_url: audioUrl, audio_b64: audioB64 })
+        log(`reply ${id} audio=${audioUrl ?? 'none'} inline=${audioB64 ? audioB64.length : 0} clients=${clients.size}`)
         logActivity({ ts: new Date().toISOString(), direction: 'out', source: 'claude', text: text.slice(0, 100) })
         log(`→ reply: ${text.slice(0, 80)}${text.length > 80 ? '...' : ''}`)
 

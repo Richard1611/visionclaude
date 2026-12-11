@@ -16,7 +16,7 @@ class ClaudeBridge: NSObject, ObservableObject, URLSessionWebSocketDelegate {
     }
 
     // Callbacks
-    var onReply: ((String, String?) -> Void)?    // (text, audioURL?)
+    var onReply: ((String, String?, Data?) -> Void)?    // (text, audioURL?, inline audio?)
     var onStatus: ((String) -> Void)?
     var onThinking: ((String) -> Void)?
     var onDisconnect: (() -> Void)?
@@ -55,6 +55,7 @@ class ClaudeBridge: NSObject, ObservableObject, URLSessionWebSocketDelegate {
             request.setValue("Bearer \(config.channelToken)", forHTTPHeaderField: "Authorization")
         }
         let task = session.webSocketTask(with: request)
+        task.maximumMessageSize = 4 * 1024 * 1024
         self.webSocket = task
         task.resume()
         receiveMessage()
@@ -124,7 +125,8 @@ class ClaudeBridge: NSObject, ObservableObject, URLSessionWebSocketDelegate {
                     fullAudioUrl = nil
                 }
                 print("[Bridge] Reply: \(replyText.prefix(80))...")
-                self.onReply?(replyText, fullAudioUrl)
+                let inlineAudio = (json["audio_b64"] as? String).flatMap { Data(base64Encoded: $0) }
+                self.onReply?(replyText, fullAudioUrl, inlineAudio)
 
             case "thinking":
                 let thinkText = json["text"] as? String ?? ""

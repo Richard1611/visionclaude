@@ -87,7 +87,7 @@ class AudioDataPlayer: NSObject, AVAudioPlayerDelegate {
     private var player: AVAudioPlayer?
     private var completion: (() -> Void)?
 
-    func play(data: Data, completion: @escaping () -> Void) {
+    func play(data: Data, onFail: (() -> Void)? = nil, completion: @escaping () -> Void) {
         self.completion = completion
 
         do {
@@ -100,7 +100,7 @@ class AudioDataPlayer: NSObject, AVAudioPlayerDelegate {
             player?.play()
         } catch {
             print("[AudioPlayer] Error: \(error)")
-            completion()
+            if let onFail { onFail() } else { completion() }
         }
     }
 
@@ -319,6 +319,17 @@ class SpeechManager: NSObject, ObservableObject {
                 print("[Speech] Remote audio error: \(error)")
                 await MainActor.run { self.speakFallback(fallbackText, completion: completion) }
             }
+        }
+    }
+
+    /// Play TTS audio that arrived inline over the WebSocket (no HTTP fetch needed)
+    func playAudioData(_ data: Data, fallbackText: String, completion: @escaping () -> Void) {
+        isSpeaking = true
+        AudioDataPlayer.shared.play(data: data, onFail: { [weak self] in
+            Task { @MainActor in self?.speakFallback(fallbackText, completion: completion) }
+        }) { [weak self] in
+            Task { @MainActor in self?.isSpeaking = false }
+            completion()
         }
     }
 
