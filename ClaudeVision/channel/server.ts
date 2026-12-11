@@ -540,10 +540,15 @@ Bun.serve({
     message: (_, raw) => {
       try {
         const msg = JSON.parse(String(raw)) as {
+          type?: string
           id?: string
           text?: string
           source?: string
           image?: string  // base64
+        }
+        if (msg.type === 'applog') {
+          log(`[app] ${String(msg.text ?? '').slice(0, 500)}`)
+          return
         }
         const id = msg.id ?? nextId()
         const source = (msg.source ?? 'iphone') as 'iphone' | 'rayban'

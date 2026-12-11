@@ -97,7 +97,8 @@ class AudioDataPlayer: NSObject, AVAudioPlayerDelegate {
 
             player = try AVAudioPlayer(data: data)
             player?.delegate = self
-            player?.play()
+            let started = player?.play() ?? false
+            print("[AudioPlayer] play() -> \(started), duration \(player?.duration ?? 0)s, volume \(session.outputVolume), route \(session.currentRoute.outputs.map { $0.portType.rawValue })")
         } catch {
             print("[AudioPlayer] Error: \(error)")
             if let onFail { onFail() } else { completion() }

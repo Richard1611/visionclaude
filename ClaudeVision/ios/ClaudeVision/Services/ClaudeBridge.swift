@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import AVFoundation
 
 /// Bridges the iOS app to either:
@@ -58,6 +59,14 @@ class ClaudeBridge: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         task.maximumMessageSize = 4 * 1024 * 1024
         self.webSocket = task
         task.resume()
+        RemoteLog.shared.setSink { [weak task] line in
+            guard let task else { return }
+            let payload: [String: String] = ["type": "applog", "text": String(line.prefix(500))]
+            if let d = try? JSONSerialization.data(withJSONObject: payload), let s = String(data: d, encoding: .utf8) {
+                task.send(.string(s)) { _ in }   // ignore errors: logging must never log
+            }
+        }
+        print("[App] WebSocket connecting, iOS \(UIDevice.current.systemVersion), host \(config.gatewayHost):\(config.gatewayPort)")
         receiveMessage()
     }
 
@@ -65,6 +74,7 @@ class ClaudeBridge: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         isManualDisconnect = true
         pingTimer?.invalidate()
         pingTimer = nil
+        RemoteLog.shared.setSink(nil)
         webSocket?.cancel(with: .goingAway, reason: nil)
         webSocket = nil
         isConnected = false

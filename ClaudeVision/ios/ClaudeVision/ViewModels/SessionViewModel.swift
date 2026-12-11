@@ -97,6 +97,7 @@ class SessionViewModel: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
 
+                print("[VM] reply: inlineAudio=\(audioData?.count ?? -1) bytes, audioUrl=\(audioUrl ?? "nil")")
                 self.transcript.append(TranscriptMessage(role: .assistant, text: text))
                 self.isProcessing = false
 
