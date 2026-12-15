@@ -94,8 +94,10 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
             connectionStatus = .connecting
             try await Wearables.shared.startRegistration()
         } catch {
-            print("[RayBan] Registration error: \(error)")
-            connectionStatus = .error("Registration failed: \(error.localizedDescription)")
+            let ns = error as NSError
+            let detail = "\(String(describing: error)) | \(error.localizedDescription) | domain=\(ns.domain) code=\(ns.code) | type=\(type(of: error))"
+            print("[RayBan] Registration error: \(detail)")
+            connectionStatus = .error("Registration failed: \(detail)")
         }
     }
 
