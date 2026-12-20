@@ -59,6 +59,7 @@
 	<array>
 		<string>audio</string>
 		<string>bluetooth-peripheral</string>
+		<string>bluetooth-central</string>
 		<string>external-accessory</string>
 	</array>
 	<key>UILaunchScreen</key>

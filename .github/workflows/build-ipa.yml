@@ -12,6 +12,13 @@ jobs:
           set -o pipefail
           xcodebuild -version
           ls /Applications | grep -i xcode
+      - name: Select newest Xcode 26.x
+        shell: bash
+        run: |
+          X=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -1)
+          echo "Selecting $X"
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
@@ -21,11 +28,11 @@ jobs:
         working-directory: ClaudeVision/ios
         shell: bash
         run: |
-          set -o pipefail
           xcodebuild -project ClaudeVision.xcodeproj -scheme ClaudeVision \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tail -60
+            > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; echo ----; tail -25 build.log; exit 1; }
+          tail -5 build.log
       - name: Package IPA
         working-directory: ClaudeVision/ios
         shell: bash
