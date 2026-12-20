@@ -80,12 +80,6 @@
 	<dict>
 		<key>AppLinkURLScheme</key>
 		<string>claudevision://</string>
-		<key>MetaAppID</key>
-		<string>2320744241829890</string>
-		<key>ClientToken</key>
-		<string>AR|2320744241829890|8e89a7d1327a42f75959c16329e8cd82</string>
-		<key>TeamID</key>
-		<string>$(DEVELOPMENT_TEAM)</string>
 		<key>Analytics</key>
 		<dict>
 			<key>OptOut</key>
