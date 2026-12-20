@@ -48,10 +48,10 @@ struct ClaudeConfig: Codable {
 
     static func load() -> ClaudeConfig {
         guard let data = UserDefaults.standard.data(forKey: storageKey),
-              let config = try? JSONDecoder().decode(ClaudeConfig.self, from: data) else {
+              let decoded = try? JSONDecoder().decode(ClaudeConfig.self, from: data) else {
             return ClaudeConfig()
         }
-        var config = config
+        var config = decoded
         if config.channelToken.isEmpty, let t = plistString("VCDefaultToken") { config.channelToken = t }
         if config.gatewayHost.uppercased() == "MR-DULA-SOLUTIONS.LOCAL", let h = plistString("VCDefaultHost") { config.gatewayHost = h }
         return config
