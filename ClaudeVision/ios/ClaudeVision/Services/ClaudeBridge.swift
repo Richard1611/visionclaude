@@ -8,6 +8,17 @@ import AVFoundation
 ///
 /// Channel mode is the default and preferred mode.
 class ClaudeBridge: NSObject, ObservableObject, URLSessionWebSocketDelegate {
+    // Several bridge instances may be connected; handle each reply id only once.
+    private static let seenLock = NSLock()
+    private static var seenReplyIds: [String] = []
+    static func markReplySeen(_ id: String) -> Bool {
+        seenLock.lock(); defer { seenLock.unlock() }
+        if seenReplyIds.contains(id) { return false }
+        seenReplyIds.append(id)
+        if seenReplyIds.count > 200 { seenReplyIds.removeFirst(100) }
+        return true
+    }
+
     @Published var isConnected: Bool = false
     @Published var mode: ConnectionMode = .channel
 
@@ -126,6 +137,10 @@ class ClaudeBridge: NSObject, ObservableObject, URLSessionWebSocketDelegate {
                 self.onStatus?(status)
 
             case "reply":
+                if let rid = json["id"] as? String, !ClaudeBridge.markReplySeen(rid) {
+                    print("[Bridge] Duplicate reply \(rid) ignored")
+                    return
+                }
                 let replyText = json["text"] as? String ?? ""
                 let audioUrl = json["audio_url"] as? String
                 let fullAudioUrl: String?

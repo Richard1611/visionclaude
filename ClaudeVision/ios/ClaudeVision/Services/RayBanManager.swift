@@ -38,6 +38,10 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
     private var registrationTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
     private var permissionTask: Task<Void, Never>?
+    private var restartTask: Task<Void, Never>?
+    private var restartTimes: [Date] = []
+    private var userStopped = false
+    private let decoder = VideoFrameDecoder()
 
     private var frameInterval: TimeInterval = 1.0
     private var jpegQuality: CGFloat = 0.5
@@ -116,6 +120,7 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
     //   4. session.addCamera(config:) and camera.stream.start()
 
     func start() throws {
+        userStopped = false
         guard !isRunning, deviceSession == nil, startTask == nil else {
             print("[RayBan] start() ignored (already running/starting)")
             return
@@ -256,7 +261,8 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
                 print("[RayBan] Session no longer started (\(session.state)) — skip addCamera")
                 return
             }
-            let config = StreamConfiguration(videoCodec: .raw, resolution: .medium, frameRate: 15)
+            // hvc1 (compressed HEVC): far less bandwidth than raw and keeps streaming in background
+            let config = StreamConfiguration(videoCodec: .hvc1, resolution: .medium, frameRate: 24)
             do {
                 guard let cam = try session.addCamera(config: config) else {
                     print("[RayBan] addCamera returned nil (session state \(session.state))")
@@ -286,7 +292,8 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
                     self.connectionStatus = .connected
                 case .stopped:
                     self.isRunning = false
-                    self.connectionStatus = .disconnected
+                    self.latestFrame = nil   // never send a stale image to Claude
+                    self.scheduleStreamRestart()
                 case .waitingForDevice, .starting, .stopping, .paused:
                     self.connectionStatus = .connecting
                 @unknown default:
@@ -295,10 +302,11 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
             }
         }
 
-        frameToken = stream.videoFramePublisher.listen { [weak self] (videoFrame: VideoFrame) in
+        frameToken = stream.videoFramePublisher.listen { [weak self, decoder] (videoFrame: VideoFrame) in
+            // Decode HEVC off the main thread, then publish on main
+            guard let uiImage = decoder.decode(videoFrame.sampleBuffer) else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                guard let uiImage = videoFrame.makeUIImage() else { return }
                 self.latestImage = uiImage
                 self.frameCount += 1
                 let now = Date()
@@ -306,7 +314,7 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
                     self.lastCaptureTime = now
                     if let jpegData = uiImage.jpegData(compressionQuality: self.jpegQuality) {
                         self.latestFrame = jpegData
-                        if self.frameCount < 5 || self.frameCount % 100 == 0 {
+                        if self.frameCount < 30 || self.frameCount % 300 == 0 {
                             print("[RayBan] Captured JPEG frame (\(jpegData.count) bytes), frames=\(self.frameCount)")
                         }
                     }
@@ -324,7 +332,35 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
         }
     }
 
+    /// The SDK stops the stream on video errors (1.2+). Re-create the camera on the
+    /// still-started session, at most 5 times per minute.
+    private func scheduleStreamRestart() {
+        guard !userStopped, restartTask == nil, let session = deviceSession, session.state == .started else { return }
+        let now = Date()
+        restartTimes = restartTimes.filter { now.timeIntervalSince($0) < 60 }
+        guard restartTimes.count < 5 else {
+            print("[RayBan] Stream stopped too often — not restarting")
+            connectionStatus = .error("Glasses video keeps failing. Reconnect from Settings.")
+            return
+        }
+        restartTimes.append(now)
+        connectionStatus = .connecting
+        restartTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let self else { return }
+            self.restartTask = nil
+            guard !self.userStopped, let s = self.deviceSession, s.state == .started else { return }
+            print("[RayBan] Restarting stream (attempt \(self.restartTimes.count) in last minute)")
+            self.camera?.stop()
+            self.camera = nil
+            self.stream = nil
+            self.stateToken = nil; self.frameToken = nil; self.errorToken = nil
+            self.beginStreaming(on: s)
+        }
+    }
+
     private func teardown() {
+        restartTask?.cancel(); restartTask = nil
         startTask?.cancel(); startTask = nil
         permissionTask?.cancel(); permissionTask = nil
         stream?.stop()
@@ -342,6 +378,7 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
     }
 
     func stop() {
+        userStopped = true
         teardown()
         connectionStatus = .disconnected
         latestFrame = nil
