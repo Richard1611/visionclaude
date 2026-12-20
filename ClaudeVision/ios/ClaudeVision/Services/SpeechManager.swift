@@ -92,8 +92,17 @@ class AudioDataPlayer: NSObject, AVAudioPlayerDelegate {
 
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-            try session.setActive(true)
+            do {
+                try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+                try session.setActive(true)
+            } catch {
+                // In background iOS refuses a non-mixable session ('!int').
+                // Fall back to a mixable session; if that also fails, the
+                // voice-chat session may already be active, so just try to play.
+                print("[AudioPlayer] Session activation failed (\(error)), retrying mixable")
+                try? session.setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers])
+                try? session.setActive(true)
+            }
 
             player = try AVAudioPlayer(data: data)
             player?.delegate = self

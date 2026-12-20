@@ -58,7 +58,7 @@ class ClaudeBridge: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         reconnectAttempts = 0
 
         let wsURL = config.wsURL
-        print("[Bridge] Connecting WebSocket to \(wsURL)")
+        print("[Bridge] Connecting WebSocket to \(wsURL.absoluteString.replacingOccurrences(of: config.channelToken, with: "***"))")
 
         let session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
         self.urlSession = session
