@@ -4,7 +4,7 @@ on:
     inputs:
       runner:
         description: runner label
-        default: macos-26-intel
+        default: macos-26
 jobs:
   build:
     runs-on: ${{ inputs.runner }}
@@ -43,6 +43,9 @@ jobs:
         run: |
           set -o pipefail
           mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ClaudeVision.app Payload/
+          # Ad-hoc sign with entitlements so the sideloading tool carries them over
+          codesign -f -s - --entitlements ClaudeVision/ClaudeVision.entitlements Payload/ClaudeVision.app
+          codesign -d --entitlements :- Payload/ClaudeVision.app
           zip -qr VisionClaude.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
