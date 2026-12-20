@@ -27,7 +27,7 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
     // DAT SDK
     private var deviceSession: DeviceSession?
     private var camera: Camera?
-    private var stream: Stream?
+    private var stream: MWDATCamera.Stream?
     private var sessionStateToken: AnyListenerToken?
     private var sessionErrorToken: AnyListenerToken?
     private var deviceSelector: AutoDeviceSelector?
