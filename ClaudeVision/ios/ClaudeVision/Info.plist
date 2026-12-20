@@ -86,5 +86,9 @@
 			<true/>
 		</dict>
 	</dict>
+	<key>VCDefaultHost</key>
+	<string></string>
+	<key>VCDefaultToken</key>
+	<string></string>
 </dict>
 </plist>

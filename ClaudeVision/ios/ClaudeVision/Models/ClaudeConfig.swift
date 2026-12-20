@@ -1,14 +1,20 @@
 import Foundation
 
 struct ClaudeConfig: Codable {
-    var gatewayHost: String = "MR-DULA-SOLUTIONS.local"
+    /// Optional defaults baked into the (private) IPA by patching Info.plist; empty in the public repo.
+    private static func plistString(_ key: String) -> String? {
+        let v = Bundle.main.object(forInfoDictionaryKey: key) as? String
+        return (v?.isEmpty == false) ? v : nil
+    }
+
+    var gatewayHost: String = ClaudeConfig.plistString("VCDefaultHost") ?? "MR-DULA-SOLUTIONS.local"
     var gatewayPort: Int = 18790
     var videoFrameInterval: TimeInterval = 1.0
     var videoJPEGQuality: Double = 0.85
     var speechPauseThreshold: TimeInterval = 1.5
     var elevenLabsAPIKey: String = ""
     var elevenLabsVoiceId: String = "21m00Tcm4TlvDq8ikWAM" // Rachel (default)
-    var channelToken: String = ""
+    var channelToken: String = ClaudeConfig.plistString("VCDefaultToken") ?? ""
 
     var baseURL: URL {
         URL(string: "http://\(gatewayHost):\(gatewayPort)")!
@@ -45,6 +51,9 @@ struct ClaudeConfig: Codable {
               let config = try? JSONDecoder().decode(ClaudeConfig.self, from: data) else {
             return ClaudeConfig()
         }
+        var config = config
+        if config.channelToken.isEmpty, let t = plistString("VCDefaultToken") { config.channelToken = t }
+        if config.gatewayHost.uppercased() == "MR-DULA-SOLUTIONS.LOCAL", let h = plistString("VCDefaultHost") { config.gatewayHost = h }
         return config
     }
 }
